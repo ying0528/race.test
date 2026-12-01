@@ -47,6 +47,8 @@ const FAB = {
     return [0.12 + 0.7 * puff + 0.1 * knit + 0.05 * vnoise(x * 0.7, y * 0.7), 0.9 + 0.1 * puff + 0.025 * knit - 0.06 * dot]; },
   // 被套、床單：純棉緞紋（細斜紋＋淡淡的光澤與起伏）
   sateen: (x, y) => { const t = Math.sin(2 * Math.PI * (2 * x + y) / 8), n = fbm(x * 0.02, y * 0.02, 3); return [0.5 + 0.16 * t + (n - 0.5) * 0.5, 0.97 + 0.02 * t + (n - 0.5) * 0.06]; },
+  // 模型屋常見的毛氈／麂皮絨：細絨毛＋零星較亮的纖維點，顏色有一點點斑駁
+  felt: (x, y) => { const n = vnoise(x * 0.9, y * 0.9), f = fbm(x * 0.22, y * 0.22, 3), fl = vnoise(x * 1.6 + 7, y * 1.6 - 3) > 0.8 ? 1 : 0, dk = vnoise(x * 1.3 - 5, y * 1.3 + 9) > 0.84 ? 1 : 0, cx = Math.floor(x / 4), cy = Math.floor(y / 4), wv = (cx + cy) % 2 ? Math.sin(Math.PI * (x % 4) / 4) : Math.sin(Math.PI * (y % 4) / 4); return [0.3 * f + 0.3 * n + 0.4 * wv, 0.885 + 0.035 * wv + 0.12 * f + 0.05 * n + 0.07 * fl - 0.07 * dk + (fbm(x * 0.015, y * 0.015, 2) - 0.5) * 0.08]; },
   boucle: (x, y) => { const h = fbm(x * 0.18, y * 0.18, 3) * 0.6 + 0.4 * vnoise(x * 0.5, y * 0.5); return [h, 0.8 + 0.28 * h]; },
 };
 const woodFn = (rings, seed, warp = 2.4) => (x, y, S) => { const k = 1024 / S, X = x * k, Y = y * k, v = Y / 1024 * rings + fbm(X * 0.0022 + seed, Y * 0.011 + seed, 4) * warp, late = Math.pow(v - Math.floor(v), 4);

@@ -1,8 +1,8 @@
 // 以程式產生的 3D 家具模型。每件家具都依型錄的實際尺寸（cm）建模，再整體縮成公尺。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261120f';
-import * as MT from './mats.js?v=20261120f';
+import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261201a';
+import * as MT from './mats.js?v=20261201a';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
@@ -1671,4 +1671,87 @@ function rawPerson(spec, pose) {
   if (pose.mode === 'lie') { body.rotation.x = -Math.PI / 2; body.position.set(0, 0.075 * H, H / 2); }
   g.scale.setScalar(0.01);
   return g;
+}
+
+// ===== 沙發（模型屋精緻版）：獨立包布坐墊＋上下滾邊＋針腳、兩層貴妃凳、毛氈布 =====
+// 絨面布：細絨毛凹凸＋側光下的柔和光澤（sheen），像模型屋的麂皮絨
+const velvet = (c, rep = 3, kind = 'flannel') => { const k = 'vel' + kind + c + rep; if (!physM.has(k)) { const f = MT.fabric(c, rep, kind); f.map.repeat.set(1, 1); f.normalMap.repeat.set(1, 1); physM.set(k, new THREE.MeshPhysicalMaterial({ map: f.map, normalMap: f.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.97, sheen: 0.45, sheenRoughness: 0.45, sheenColor: new THREE.Color(c).lerp(new THREE.Color('#FFFFFF'), 0.3) })); } return physM.get(k); };
+// 塞飽的軟墊塊：圓角＋頂面微鼓＋四面中間微微外凸＋極淡的布面起伏
+// crease：靠扶手那一端（-1 左、1 右）的頂面帶幾道淺皺褶；pipe：上下緣各一圈滾邊＋頂面一圈針腳
+function contour(w, d, r, y, step = 1.2) {   // 圓角矩形輪廓（點很密，滾邊才會貼著走、轉角跟著弧度）
+  const pts = [], a = w / 2 - r, b = d / 2 - r, seg = (x1, z1, x2, z2) => { const n = Math.max(1, Math.round(Math.hypot(x2 - x1, z2 - z1) / step)); for (let k = 0; k < n; k++) pts.push(new THREE.Vector3(x1 + (x2 - x1) * k / n, y, z1 + (z2 - z1) * k / n)); };
+  const arc = (cx, cz, a0) => { const n = Math.max(4, Math.round(r * Math.PI / 2 / step)); for (let k = 0; k < n; k++) { const q = a0 + k / n * Math.PI / 2; pts.push(new THREE.Vector3(cx + Math.cos(q) * r, y, cz + Math.sin(q) * r)); } };
+  seg(a + r, -b, a + r, b); arc(a, b, 0); seg(a, b + r, -a, b + r); arc(-a, b, Math.PI / 2); seg(-a - r, b, -a - r, -b); arc(-a, -b, Math.PI); seg(-a, -b - r, a, -b - r); arc(a, -b, Math.PI * 1.5); return pts;
+}
+const pipeMats = new Map();
+function pipeMat(c, len) {   // 滾邊布：同色略深，沿長度方向的細斜紋（包布繩）
+  const k = c + Math.round(len / 10); if (!pipeMats.has(k)) { const b = velvet(shade(c, 0.84), 1, 'felt'), m2 = b.clone(); m2.map = b.map.clone(); m2.normalMap = b.normalMap.clone(); for (const tx of [m2.map, m2.normalMap]) { tx.repeat.set(len / 2.2, 0.25); tx.needsUpdate = true; } m2.normalScale = new THREE.Vector2(1.6, 1.6); pipeMats.set(k, m2); } return pipeMats.get(k);
+}
+function stitches(g, pts, y, m) {   // 沿輪廓一排細針腳（小短線，每 0.8 cm 一針）
+  const curve = new THREE.CatmullRomCurve3(pts, true), L = curve.getLength(), n = Math.floor(L / 0.9), im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.5, 0.17), m, n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) { const t = i / n, p = curve.getPointAt(t), tg = curve.getTangentAt(t); o.position.set(p.x, y, p.z); o.rotation.set(0, -Math.atan2(tg.z, tg.x), 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } g.add(im);
+}
+function plump(p, w, h, d, m, x, y, z, { r = 6, crown = 0.1, side = 0.9, front = 0, sd = 1, crease = 0, pipe = null, pipeBot = true, sideX = null } = {}) {
+  if (sideX === null) sideX = side;
+  const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); r = Math.min(r, h / 2 - 0.01, w / 2 - 0.01, d / 2 - 0.01);
+  const geo = new RoundedBoxGeometry(w, h, d, 10, r), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { let X = pos.getX(i), Y = pos.getY(i), Z = pos.getZ(i); const u = X / (w / 2), yv = Y / (h / 2), v = Z / (d / 2), cu = Math.max(0, 1 - u * u), cv = Math.max(0, 1 - v * v), cy = Math.max(0, 1 - yv * yv);
+    const wr = (MT.fbm(X * 0.07 + sd, Z * 0.07 + Y * 0.05 + sd * 2, 3) - 0.5) * 0.7;
+    if (Y > 0) { Y += crown * h * cu * cv + wr * cu * cv;
+      if (crease && u * crease > 0.55) { const k = (u * crease - 0.55) / 0.45, rip = Math.pow(Math.abs(Math.sin(Z * 0.32 + MT.fbm(Z * 0.05, sd, 2) * 4 + sd)), 3); Y -= 0.55 * k * rip * cv; } }
+    const ss = (e) => { const q = Math.min(1, Math.max(0, (e - 0.7) / 0.28)); return q * q * (3 - 2 * q); }; X += Math.sign(X) * sideX * cy * cv * ss(Math.abs(u)); Z += Math.sign(Z) * side * cy * cu * ss(Math.abs(v)) + (Z > 0 ? front * cy * cu : 0);
+    pos.setXYZ(i, X, Y, Z); }
+  boxUV(mesh(g, smooth(geo), m), m.sheen ? 11 : 40);
+  if (pipe) {   // 滾邊放在上下緣圓角的 45 度位置，比布面略凸
+    const ins = r * 0.293 - 0.2, pr = 0.68, ptsT = contour(w - 2 * ins, d - 2 * ins, Math.max(0.5, r - ins), h / 2 - ins), pm = pipeMat(pipe, (w + d) * 2);
+    for (const yy of pipeBot ? [h / 2 - ins, -h / 2 + ins] : [h / 2 - ins]) { const pts = ptsT.map((q) => new THREE.Vector3(q.x, yy, q.z)); mesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), pts.length * 2, pr, 8, true), pm); }
+    const si = 1.6; stitches(g, contour(w - 2 * (r + si), d - 2 * (r + si), Math.max(0.5, r * 0.6), 0, 0.8), h / 2 + 0.05, MT.flat(shade(pipe, 0.66), 0.9));
+  }
+  return g;
+}
+let houndTex = null;
+function hound() {   // 千鳥格（黑白）
+  if (!houndTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), c = 4; x.fillStyle = '#F2EFEA'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1F1F21';
+    for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) { const a = i % 8, b = j % 8, on = a < 4 && b < 4 ? 1 : a >= 4 && b >= 4 ? 0 : ((a - b + 16) % 4) < 2 ? (a < 4 ? 1 : 0) : (a < 4 ? 0 : 1); if (on) x.fillRect(i * c, j * c, c, c); }
+    const im = x.getImageData(0, 0, 256, 256), dd = im.data; for (let k = 0; k < dd.length; k += 4) { const n = (Math.random() - 0.5) * 26; dd[k] += n; dd[k + 1] += n; dd[k + 2] += n; } x.putImageData(im, 0, 0);
+    houndTex = new THREE.CanvasTexture(cv); houndTex.wrapS = houndTex.wrapT = THREE.RepeatWrapping; houndTex.repeat.set(2, 2); houndTex.colorSpace = THREE.SRGBColorSpace; houndTex.anisotropy = 8; }
+  const f = MT.fabric('#808080', 6, 'linen'); return phys('hound', { map: houndTex, normalMap: f.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color('#FFFFFF') });
+}
+B.sofa = ((old) => (g, it, P, o) => {
+  // 依模型屋照片：低矮貼地的厚實布沙發、兩側粗圓扶手、三顆獨立包布坐墊（上下滾邊）、整片厚靠背、右前方兩層的貴妃凳，五顆不同布料抱枕
+  const { w, d, h, v } = it, fin = it.fin || 'flannel';
+  if (v === 'stool' || fin === 'leather') return old(g, it, P, o);
+  const isL = v === 'L' || v === 'Lr', dm = isL ? 92 : d, side = v === 'Lr' ? -1 : 1, kind = fin === 'weave' ? 'herring' : fin === 'linen' ? 'linen' : 'felt';
+  const f = velvet(P.fabric, 4, kind), fc = velvet(P.fabric, 3, kind), toe = MT.flat(shade(P.fabric, 0.35), 0.9), C = P.fabric;
+  const s = new THREE.Group(); s.position.z = -(d - dm) / 2; g.add(s);
+  const y0 = 3, baseT = 24, seatT = 45, armT = 60, aw = 24, bt = 24, top = Math.min(h, 76), gap = 1.4;
+  rbox(s, w - 8, y0 + 0.5, dm - 8, toe, 0, (y0 + 0.5) / 2, 0, 0.4, 2);
+  plump(s, w - 4, baseT - y0, dm - 4, f, 0, y0 + (baseT - y0) / 2, -0.5, { r: 4, crown: 0, side: 0.4, front: 0.4, sd: 2 });   // 底座（比坐墊內縮，坐墊前緣會蓋出來）
+  plump(s, w - 2, top - y0, bt, f, 0, y0 + (top - y0) / 2, -dm / 2 + bt / 2, { r: 10, crown: 0.025, side: 0.6, front: 1.8, sd: 3 });
+  for (const sx of [-1, 1]) plump(s, aw, armT - y0, dm, f, sx * (w / 2 - aw / 2), y0 + (armT - y0) / 2, 0.6, { r: 10, crown: 0.03, side: 0.9, front: 1.2, sd: 7 + sx });
+  const inner = w - 2 * aw - 1, n = Math.max(1, Math.round(inner / 72)), cw = inner / n, sdp = dm - bt + 1, sz = -dm / 2 + bt + sdp / 2 + 0.6, sy = (baseT + seatT) / 2 + 0.2;
+  const cav = MT.flat(shade(P.fabric, 0.14), 1);   // 坐墊縫裡的暗部（縫很窄，光進不去）
+  for (let i = 1; i < n; i++) rbox(s, gap + 0.4, seatT - baseT - 3, sdp - 10, cav, -inner / 2 + cw * i, baseT + (seatT - baseT - 3) / 2, sz - 3, 0.2, 1);
+  for (let i = 0; i < n; i++) plump(s, cw - gap, seatT - baseT, sdp, fc, -inner / 2 + cw * (i + 0.5), sy, sz, { r: 5.5, crown: 0.13, side: 1.1, sideX: 0.15, front: 0.7, sd: i * 5 + 1, crease: i === 0 ? -1 : i === n - 1 ? 1 : 0, pipe: C });
+  if (isL) {   // 貴妃凳：下層底座內縮一圈，上層獨立軟墊（上下滾邊），交界有一道陰影
+    const cwid = cw + aw, ext = d - dm, x = side * (w / 2 - cwid / 2), z = dm / 2 + ext / 2 + 0.8, ins = 1.6;
+    rbox(s, cwid - 10, y0 + 0.5, ext - 10, toe, x, (y0 + 0.5) / 2, z, 0.4, 2);
+    plump(s, cwid - 2 * ins, baseT - y0 + 0.4, ext - 2 * ins, f, x, y0 + (baseT - y0) / 2, z, { r: 3.5, crown: 0, side: 0.35, sd: 4 });
+    plump(s, cwid - 0.6, seatT - baseT, ext - 0.6, fc, x, sy, z, { r: 5.5, crown: 0.1, side: 1.1, front: 0.7, sd: 21, crease: side, pipe: C });
+  }
+  if (o.decor && w >= 140) {
+    const py = seatT + 19, pz = -dm / 2 + bt + 8, x0 = -inner / 2, x1 = inner / 2;
+    const set = [[velvet(shade(C, 0.86), 2, 'felt'), x0 + 18, 0.32, -0.12, 44, 0], [MT.fabric('#BDBBB8', 2, 'quilt'), x0 + 50, 0.12, 0.06, 43, 3.5], [MT.fabric('#F6F4F0', 3, 'boucle'), 4, 0.02, 0.0, 41, 1],
+      [hound(), x1 - 52, -0.12, 0.08, 43, 3.5], [velvet('#BFC4CC', 3, 'boucle'), x1 - 18, -0.34, 0.1, 44, 0]];
+    if (w < 200) set.splice(2, 2);
+    set.forEach(([m2, x, ry, rz, sz2, dz], i) => { const p2 = softPillow(s, sz2, sz2, 16, m2, x, py - (44 - sz2) / 2, pz + dz, { sd: i * 3 + 2 }); p2.rotation.set(-0.26, ry, rz); pressPillow(p2, 16, sz2); });
+  }
+})(B.sofa);
+function pressPillow(g, t, hgt) {   // 抱枕背面靠著椅背的地方壓扁，底部坐在坐墊上也略壓平
+  g.traverse((me) => { if (!me.isMesh) return; const pos = me.geometry.attributes.position; let neg = 0; for (let i = 0; i < pos.count; i++) neg += pos.getZ(i) < 0 ? 1 : 0; const back = neg > pos.count / 2;
+    for (let i = 0; i < pos.count; i++) { let Y = pos.getY(i), Z = pos.getZ(i); const lim = t * 0.2, bot = -hgt / 2 + 5;
+      if (back && Z < -lim) Z = -lim - (-Z - lim) * 0.25 - 0.4 * Math.max(0, Math.sin(Y * 0.6)) * 0.3;
+      if (Y < bot) { const k = (bot - Y) / 5; Z *= 1 - 0.35 * k; Y = bot - (bot - Y) * 0.7; }
+      pos.setY(i, Y); pos.setZ(i, Z); }
+    me.geometry.computeVertexNormals(); });
 }
