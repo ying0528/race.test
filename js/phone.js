@@ -1,7 +1,7 @@
 // 手機端：風格、平面圖編輯器、3D 家具型錄、人偶、3D 導覽搖桿
-import { PLAN, UNIT, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261201a';
-import { CATS, GROUPS, PEOPLE, getItem, STYLES, FLOOR_GROUPS, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, resolvePeople, keepOffBeds, SIZES, CEILS } from './catalog.js?v=20261201a';
-import * as ART from './planart.js?v=20261201a';
+import { PLAN, UNIT, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261202a';
+import { CATS, GROUPS, PEOPLE, getItem, STYLES, FLOOR_GROUPS, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, resolvePeople, keepOffBeds, SIZES, CEILS } from './catalog.js?v=20261202a';
+import * as ART from './planart.js?v=20261202a';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -98,7 +98,7 @@ const inRoom = (r, it) => roomAt(it.x, it.y) === r || r.rs.some(([a, b, c, d]) =
 const isPerson = (it) => it.key.startsWith('person:');
 const peopleIn = (r) => S.st.items.filter((i) => isPerson(i) && inRoom(r, i)).length;
 function update() {
-  const st = S.st, key = [S.shots ? (S.shots.err ? 'e' : S.shots.busy ? 'b' : (S.shots.imgs || []).filter(Boolean).length) : 0, innerWidth > innerHeight, S.tab, S.net, UNIT.id, st && st.ready, st && st.mode, st && st.tourBy, S.room, st && st.style, st && st.floor, st && JSON.stringify(st.floors), st && st.wall, st && JSON.stringify(st.walls), S.fk, S.wg, S.wo, S.walt, S.fg, S.fr, S.resetArm, st && st.vrot, S.pick, S.areaOpen, S.resetSty].join('|');
+  const st = S.st, key = [S.shots ? (S.shots.err ? 'e' : S.shots.busy ? 'b' : (S.shots.imgs || []).filter(Boolean).length) : 0, innerWidth > innerHeight, S.tab, S.net, UNIT.id, st && st.ready, st && st.mode, st && st.tourBy, S.room, st && st.style, st && st.ceil, st && st.floor, st && JSON.stringify(st.floors), st && st.wall, st && JSON.stringify(st.walls), S.fk, S.wg, S.wo, S.walt, S.fg, S.fr, S.resetArm, st && st.vrot, S.pick, S.areaOpen, S.resetSty].join('|');
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
   if (key !== lastKey) { lastKey = key; renderMain(); }
   if (S.tab === 'edit' && st && st.mode !== 'tour' && curRoom() && !S.drag) { drawPlan(); updateSel(); }
@@ -144,7 +144,7 @@ const roomName = (id) => (PLAN.rooms.find((q) => q.id === id) || {}).n || id;
 function styleMain(st) {
   const fo = Object.entries(st.floors || {}).filter(([id]) => PLAN.rooms.some((q) => q.id === id)), wo = Object.entries(st.walls || {}).filter(([id]) => PLAN.rooms.some((q) => q.id === id));
   const pw = parseWall(st.wall);
-  return '<h2>選擇裝修風格</h2><div class="grid2 styles">' +
+  return '<div class="stysc"><h2>選擇裝修風格</h2><div class="grid2 styles">' +
     Object.entries(STYLES).map(([k, s]) => `<button class="card ${k === st.style ? 'on' : ''}" data-act="style" data-k="${k}"><div class="sw">${s.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</div><b>${s.n}</b></button>`).join('') + '</div>' +
     '<div class="sumh">地板</div>' +
     `<div class="sum">${floorSw(st.floor, st, 'big')}<div class="t"><b>${esc(floorName(st.floor))}</b><span>全戶・${st.floor ? esc(floorGroup(st.floor)) : STYLES[st.style].n + '風格的地板'}</span>` +
@@ -154,8 +154,8 @@ function styleMain(st) {
     `<div class="sum">${wallSw(st.wall, st, 'big')}<div class="t"><b>${esc(wallName(st.wall))}</b><span>全戶${pw && pw.group.sheen ? '・' + (pw.matte ? '霧面' : '亮面') : ''}（浴室、陽台除外）</span>` +
     (wo.length ? '<div class="ovr">' + wo.map(([id, k]) => `<em>${wallSw(k, st)}${esc(roomName(id))}：${esc(wallName(k))}</em>`).join('') + '</div>' : '') +
     '</div><button class="chg" data-act="pick" data-k="wall">更換</button></div>' +
-    '<div class="sumh">天花板</div><div class="crow">' + Object.entries(CEILS).map(([k, n]) => { const cur = st.ceil || STYLES[st.style].ceil; return `<button class="${k === cur ? 'on' : ''}" data-act="ceil" data-k="${k}"><img src="./media/swatch/c_${k}.jpg?v=2" alt=""><span>${n}</span></button>`; }).join('') + '</div><div class="cnote">客餐廳做完整款、臥室自動做簡化版；廚房、浴室維持平頂。進 3D 導覽抬頭就看得到。</div>' +
-    ((st.floor || st.wall || st.ceil || fo.length || wo.length) ? `<button class="linkb" data-act="resetsty">${S.resetSty ? '再按一次：地板、牆面、天花板全部回到風格預設' : '全部回到風格預設'}</button>` : '');
+    '<div class="sumh">天花板</div><div class="crow">' + Object.entries(CEILS).map(([k, n]) => { const cur = st.ceil || STYLES[st.style].ceil; return `<button class="${k === cur ? 'on' : ''}" data-act="ceil" data-k="${k}"><img src="./media/swatch/c_${k}.jpg?v=4" alt=""><span>${n}</span></button>`; }).join('') + '</div><div class="cnote">客餐廳做完整款、臥室自動做簡化版；廚房、浴室維持平頂。進 3D 導覽抬頭就看得到。</div>' +
+    ((st.floor || st.wall || st.ceil || fo.length || wo.length) ? `<button class="linkb" data-act="resetsty">${S.resetSty ? '再按一次：地板、牆面、天花板全部回到風格預設' : '全部回到風格預設'}</button>` : '') + '</div>';
 }
 function stylePicker(st) {
   const W = S.pick === 'wall', fr = PLAN.rooms.some((q) => q.id === S.fr) ? S.fr : '', over = (W ? st.walls : st.floors) || {};
@@ -188,7 +188,7 @@ function renderMain() {
   if (touring && S.tab !== 'tour') {
     el.innerHTML = `<h2>編輯暫停中</h2><div class="muted">${mine ? '你正在 3D 導覽。結束導覽後就能繼續佈置。' : '另一支手機正在 3D 導覽，等他結束後就能繼續佈置。'}</div>`; return;
   }
-  if (S.tab === 'style') { el.innerHTML = S.pick ? stylePicker(st) : styleMain(st);
+  if (S.tab === 'style') { const sc0 = el.querySelector('.stysc'), top0 = sc0 && !S.pick ? sc0.scrollTop : 0; el.innerHTML = S.pick ? stylePicker(st) : styleMain(st); const sc1 = el.querySelector('.stysc'); if (sc1 && top0) sc1.scrollTop = top0;   // 重畫後留在原本捲到的位置
     for (const q of el.querySelectorAll('.mats .mt.on, .utabs .on')) { const p = q.parentElement; p.scrollLeft = Math.max(0, q.offsetLeft - (p.clientWidth - q.offsetWidth) / 2); }   // 選中的材質／分類捲到看得見的地方
   } else if (S.tab === 'edit') {
     const r = curRoom();
@@ -466,7 +466,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const thumbCache = new Map(); let thumbMod = null, thumbRun = 0;
 // 預先畫好的縮圖：每個風格、每一類家具一條圖（media/thumbs）。手機只顯示圖片，不用自己算 3D
 let TH = null, thDone = false;
-fetch('./media/thumbs/index.json?v=20261201a').then((r) => r.json()).then((j) => { TH = j; }).catch(() => { TH = null; }).finally(() => { thDone = true; if (S.sheet) renderSheet(); warmStyle = null; warmThumbs(); });
+fetch('./media/thumbs/index.json?v=20261202a').then((r) => r.json()).then((j) => { TH = j; }).catch(() => { TH = null; }).finally(() => { thDone = true; if (S.sheet) renderSheet(); warmStyle = null; warmThumbs(); });
 function thumbStrip(key, sk) {
   if (!TH) return null;
   const [cat, idx] = key.split(':');
@@ -477,7 +477,7 @@ function thumbStrip(key, sk) {
 async function fillThumbs() {
   const run = ++thumbRun, need = [...document.querySelectorAll('#list img[data-th]')];
   if (!need.length) return;   // 全部都有現成圖片：不用載入 3D 繪圖程式
-  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261201a'); } catch (e) { return; }
+  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202a'); } catch (e) { return; }
   for (const img of need) {
     if (run !== thumbRun) return;
     const k = img.dataset.th;
@@ -510,7 +510,7 @@ function warmThumbs() {
 async function warmStep() {
   if (!warmList.length) return;
   if (S.drag || (S.st && S.st.mode === 'tour') || Date.now() - lastTouch < 1500) { warmTimer = setTimeout(warmStep, 600); return; }   // 手指在操作時不畫縮圖，按鈕才不會卡
-  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261201a'); } catch (e) { return; }
+  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202a'); } catch (e) { return; }
   const k = warmList.shift();
   if (!thumbCache.has(k)) { const [key, sk] = k.split('@'); try { thumbCache.set(k, thumbMod.renderThumb(getItem(key, sk), sk)); } catch (e) { thumbCache.set(k, ''); } }
   warmTimer = setTimeout(warmStep, S.sheet ? 40 : 220);   // 型錄沒打開時慢慢畫就好
