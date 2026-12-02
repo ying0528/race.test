@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261202a';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261202a';
-import { buildItem, buildPerson, M } from './models.js?v=20261202a';
-import * as MT from './mats.js?v=20261202a';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261202b';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261202b';
+import { buildItem, buildPerson, M } from './models.js?v=20261202b';
+import * as MT from './mats.js?v=20261202b';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -597,7 +597,11 @@ function itemRects(minH) {   // 家具的平面範圍（公尺）
   }
   return out;
 }
-function pickShots() {
+function tourStart() {   // 3D 導覽一律從客廳開始，站在看出去最開闊的地方、面向最深的方向（不會一進去就對著牆）
+  try { const p = pickShots(true); if (p && isFinite(p.x) && isFinite(p.yaw)) return p; } catch (e) { console.warn(e); }
+  return { x: PLAN.start[0] * cm, z: PLAN.start[1] * cm, yaw: PLAN.yaw ?? Math.PI };
+}
+function pickShots(startOnly = false) {   // startOnly：只要一個「客廳裡視野最開闊」的位置（3D 導覽起點）
   const area = (q) => q.rs.reduce((s, [a, b, c, d]) => s + (c - a) * (d - b), 0), inRoom = (q, x, y) => q.rs.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d);
   const live = PLAN.rooms.find((q) => q.n.includes('客')) || [...PLAN.rooms].sort((a, b) => area(b) - area(a))[0];
   const beds = PLAN.rooms.filter((q) => q.n.includes('主臥') && !q.n.includes('衛')), master = [...(beds.length ? beds : PLAN.rooms.filter((q) => q.n.includes('臥') && !q.n.includes('衛')))].sort((a, b) => area(b) - area(a))[0];
@@ -620,9 +624,14 @@ function pickShots() {
           if (Math.abs(i) <= 6) { depth += Math.min(9, rayHit(X, Z, ang, sight)); n++; }
           const dn = rayHit(X, Z, ang, near, 3); if (Math.abs(i) >= 7) edge += Math.max(0, 1.4 - dn); if (dn < 0.6) close += 0.6 - dn; }
         let s = depth / n * 0.6 - edge * 3 - close * 4;
+        if (startOnly) {   // 導覽起點：正前方不能離牆／門太近，而且要看得到客廳本身（不是從門口看進浴室）
+          let inLive = 0, wallNear = 0, inBath = 0, m = 0;
+          for (let i = -6; i <= 6; i++) { const ang = yaw + i * half / 9, dd = rayHit(X, Z, ang, sight), t = Math.min(dd, 3) - 0.15; wallNear += Math.max(0, 2 - dd); inLive += inRoom(q, (X + Math.cos(ang) * t) / cm, (Z + Math.sin(ang) * t) / cm) ? 1 : 0; const tf = Math.min(dd, 8) - 0.15; inBath += PLAN.rooms.some((r) => /^bath/.test(r.id) && inRoom(r, (X + Math.cos(ang) * tf) / cm, (Z + Math.sin(ang) * tf) / cm)) ? 1 : 0; m++; }
+          s += inLive / m * 4 - wallNear / m * 3 - inBath / m * 6;   // 不要一開始就看進浴室
+        }
         if (subj) { const ds = Math.hypot(sx - X, sz - Z), off = Math.abs(angDiff(Math.atan2(sz - Z, sx - X), yaw)), vis = rayHit(X, Z, Math.atan2(sz - Z, sx - X), block) >= ds - 0.4;
           s += vis ? Math.max(0, 1 - off / 0.6) * 4 : -2; s += ds >= 2 && ds <= 6 ? 1 : -Math.min(2, Math.abs(ds - 4) / 2); }
-        for (const [wx, wz] of wins) { const dw = Math.hypot(wx - X, wz - Z), aw = Math.atan2(wz - Z, wx - X); if (Math.abs(angDiff(aw, yaw)) < half * 0.85 && rayHit(X, Z, aw, block) >= dw - 0.25) { s += 1.5; break; } }
+        for (const [wx, wz] of wins) { const dw = Math.hypot(wx - X, wz - Z), aw = Math.atan2(wz - Z, wx - X); if (Math.abs(angDiff(aw, yaw)) < half * 0.85 && rayHit(X, Z, aw, block) >= dw - 0.25) { s += startOnly ? 3 : 1.5; break; } }
         if (avoid && Math.abs(angDiff(yaw, avoid.yaw)) < 0.7 && Math.hypot(X - avoid.x, Z - avoid.z) < 1.8) s -= 3;   // 第二張不要和第一張太像
         if (back) {   // 對角線反拍：站得離第一張遠、朝第一張的方向看，把第一張背後沒拍到的那半邊拍進來
           const db = Math.hypot(back.x - X, back.z - Z), ob = Math.abs(angDiff(Math.atan2(back.z - Z, back.x - X), yaw));
@@ -633,6 +642,7 @@ function pickShots() {
     }
     return top || { x: q.r ? (q.r[0] + q.r[2]) / 2 * cm : CX, z: q.r ? (q.r[1] + q.r[3]) / 2 * cm : CZ, yaw: 0 };
   }
+  if (startOnly) return best(live, null, null, TOUR_HFOV);
   const a = best(live, find(live, ['sofa'])), b = best(live, null, null, SHOT_HFOV, a), c = best(master, find(master, ['bed']), null, SHOT_HFOV + 3);
   return [{ ...a, label: '客廳' }, { ...b, label: '客餐廳' }, { ...c, label: master.n.includes('主臥') ? '主臥' : master.n, hfov: SHOT_HFOV + 3 }];
 }
@@ -846,7 +856,7 @@ function onMsg(entry, m) {
   if (m.t === 'tour') {
     if (m.on && state.mode !== 'tour') {
       state.mode = 'tour'; state.tourBy = entry.id;
-      Object.assign(tour, { x: PLAN.start[0] * cm, z: PLAN.start[1] * cm, yaw: PLAN.yaw ?? Math.PI, pitch: -0.04 }); buildColliders(); joy.clear(); applyMode();
+      const st0 = tourStart(); Object.assign(tour, { x: st0.x, z: st0.z, yaw: st0.yaw, pitch: -0.04 }); buildColliders(); joy.clear(); applyMode();
     } else if (!m.on && state.tourBy === entry.id) endTour();
     return broadcast();
   }

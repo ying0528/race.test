@@ -1,7 +1,7 @@
 // 手機端：風格、平面圖編輯器、3D 家具型錄、人偶、3D 導覽搖桿
-import { PLAN, UNIT, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261202a';
-import { CATS, GROUPS, PEOPLE, getItem, STYLES, FLOOR_GROUPS, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, resolvePeople, keepOffBeds, SIZES, CEILS } from './catalog.js?v=20261202a';
-import * as ART from './planart.js?v=20261202a';
+import { PLAN, UNIT, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261202b';
+import { CATS, GROUPS, PEOPLE, getItem, STYLES, FLOOR_GROUPS, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, resolvePeople, keepOffBeds, SIZES, CEILS } from './catalog.js?v=20261202b';
+import * as ART from './planart.js?v=20261202b';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -131,10 +131,11 @@ function wallPicker(cur) {
 const SWV = 1;   // 色塊圖片版本（重新產生 media/swatch 時加 1）
 const fImg = (id, style) => `./media/swatch/${id ? 'f_' + id : 'f_style_' + style}.jpg?v=${SWV}`;
 const wImg = (pw) => `./media/swatch/w_${pw.kind}_${pw.color.slice(1)}.jpg?v=${SWV}`;
-const floorName = (id) => (FLOORS[id] ? FLOORS[id].n : '跟著風格');
+const styleFloorName = () => { const s = S.st && STYLES[S.st.style]; return s ? (FLOORS[s.floorK] ? FLOORS[s.floorK].n : s.floorN || '') : ''; };
+const floorName = (id) => (FLOORS[id] ? FLOORS[id].n : styleFloorName());   // 沒另外選就顯示這個風格預設地板的名稱
 const floorGroup = (id) => (FLOOR_GROUPS.find((g) => g.items.some((f) => f[0] === id)) || {}).n || '';
 function wallName(k) {
-  const pw = parseWall(k); if (!pw) { const d = S.st && parseWall(STYLES[S.st.style].wallf); return d ? '跟著風格（' + wallName(STYLES[S.st.style].wallf) + '）' : '跟著風格'; }
+  const pw = parseWall(k); if (!pw) { const d = S.st && parseWall(STYLES[S.st.style].wallf); return d ? wallName(STYLES[S.st.style].wallf) : ''; }
   const c = (pw.group.colors.find((x) => x[0] === pw.color) || [])[1] || '';
   return pw.group.n + '・' + c + (pw.group.alt && pw.kind === pw.group.alt[0] ? '・' + pw.group.alt[1] : '');
 }
@@ -147,7 +148,7 @@ function styleMain(st) {
   return '<div class="stysc"><h2>選擇裝修風格</h2><div class="grid2 styles">' +
     Object.entries(STYLES).map(([k, s]) => `<button class="card ${k === st.style ? 'on' : ''}" data-act="style" data-k="${k}"><div class="sw">${s.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</div><b>${s.n}</b></button>`).join('') + '</div>' +
     '<div class="sumh">地板</div>' +
-    `<div class="sum">${floorSw(st.floor, st, 'big')}<div class="t"><b>${esc(floorName(st.floor))}</b><span>全戶・${st.floor ? esc(floorGroup(st.floor)) : STYLES[st.style].n + '風格的地板'}</span>` +
+    `<div class="sum">${floorSw(st.floor, st, 'big')}<div class="t"><b>${esc(floorName(st.floor))}</b><span>全戶${floorGroup(st.floor || STYLES[st.style].floorK) ? '・' + esc(floorGroup(st.floor || STYLES[st.style].floorK)) : ''}</span>` +
     (fo.length ? '<div class="ovr">' + fo.map(([id, k]) => `<em>${floorSw(k, st)}${esc(roomName(id))}：${esc(floorName(k))}</em>`).join('') + '</div>' : '') +
     '</div><button class="chg" data-act="pick" data-k="floor">更換</button></div>' +
     '<div class="sumh">牆面</div>' +
@@ -466,7 +467,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const thumbCache = new Map(); let thumbMod = null, thumbRun = 0;
 // 預先畫好的縮圖：每個風格、每一類家具一條圖（media/thumbs）。手機只顯示圖片，不用自己算 3D
 let TH = null, thDone = false;
-fetch('./media/thumbs/index.json?v=20261202a').then((r) => r.json()).then((j) => { TH = j; }).catch(() => { TH = null; }).finally(() => { thDone = true; if (S.sheet) renderSheet(); warmStyle = null; warmThumbs(); });
+fetch('./media/thumbs/index.json?v=20261202b').then((r) => r.json()).then((j) => { TH = j; }).catch(() => { TH = null; }).finally(() => { thDone = true; if (S.sheet) renderSheet(); warmStyle = null; warmThumbs(); });
 function thumbStrip(key, sk) {
   if (!TH) return null;
   const [cat, idx] = key.split(':');
@@ -477,7 +478,7 @@ function thumbStrip(key, sk) {
 async function fillThumbs() {
   const run = ++thumbRun, need = [...document.querySelectorAll('#list img[data-th]')];
   if (!need.length) return;   // 全部都有現成圖片：不用載入 3D 繪圖程式
-  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202a'); } catch (e) { return; }
+  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202b'); } catch (e) { return; }
   for (const img of need) {
     if (run !== thumbRun) return;
     const k = img.dataset.th;
@@ -510,7 +511,7 @@ function warmThumbs() {
 async function warmStep() {
   if (!warmList.length) return;
   if (S.drag || (S.st && S.st.mode === 'tour') || Date.now() - lastTouch < 1500) { warmTimer = setTimeout(warmStep, 600); return; }   // 手指在操作時不畫縮圖，按鈕才不會卡
-  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202a'); } catch (e) { return; }
+  try { thumbMod = thumbMod || await import('./thumbs.js?v=20261202b'); } catch (e) { return; }
   const k = warmList.shift();
   if (!thumbCache.has(k)) { const [key, sk] = k.split('@'); try { thumbCache.set(k, thumbMod.renderThumb(getItem(key, sk), sk)); } catch (e) { thumbCache.set(k, ''); } }
   warmTimer = setTimeout(warmStep, S.sheet ? 40 : 220);   // 型錄沒打開時慢慢畫就好
