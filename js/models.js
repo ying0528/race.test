@@ -1,8 +1,8 @@
 // 以程式產生的 3D 家具模型。每件家具都依型錄的實際尺寸（cm）建模，再整體縮成公尺。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261202b';
-import * as MT from './mats.js?v=20261202b';
+import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261203c';
+import * as MT from './mats.js?v=20261203c';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
@@ -907,7 +907,13 @@ function books(g, x, y, z, n = 3, ry = 0) { for (let i = 0; i < n; i++) rbox(g, 
 
 // ── 岩板餐桌（參考實景）：圓角白岩板桌面＋深灰薄邊、深灰圓弧板式桌腳；桌上預設放玻璃花瓶插枝葉、托盤擺飾
 function rrShape(w, d, r) { const s = new THREE.Shape(), x = w / 2, z = d / 2; r = Math.min(r, x - 0.1, z - 0.1); s.moveTo(-x + r, -z); s.lineTo(x - r, -z); s.quadraticCurveTo(x, -z, x, -z + r); s.lineTo(x, z - r); s.quadraticCurveTo(x, z, x - r, z); s.lineTo(-x + r, z); s.quadraticCurveTo(-x, z, -x, z - r); s.lineTo(-x, -z + r); s.quadraticCurveTo(-x, -z, -x + r, -z); return s; }
-function slabXZ(g, shape, t, m, y) { const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: true, bevelSize: Math.min(0.6, t * 0.3), bevelThickness: Math.min(0.6, t * 0.3), bevelSegments: 2, curveSegments: 10 }); geo.rotateX(Math.PI / 2); return mesh(g, geo, m, 0, y + t, 0); }
+function slabXZ(g, shape, t, m, y) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: true, bevelSize: Math.min(0.6, t * 0.3), bevelThickness: Math.min(0.6, t * 0.3), bevelSegments: 2, curveSegments: 10 });
+  // 擠出形狀的貼圖座標是公分（一張桌面會重複上百次，大理石紋就糊成一片），改成整個面只鋪一張
+  geo.computeBoundingBox(); const bb = geo.boundingBox, span = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, 1), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - bb.min.x) / span, (uv.getY(i) - bb.min.y) / span);
+  geo.rotateX(Math.PI / 2); return mesh(g, geo, m, 0, y + t, 0);
+}
 function branchTree(g, x, y, z, H, seed = 1) {
   let rs = seed * 9301 + 49297; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
   const bark = MT.flat('#5B4636', 0.85), up = new THREE.Vector3(0, 1, 0), leaves = [];
